@@ -20,6 +20,28 @@ services:
     networks:
       - ingestion
 
+  alerts:
+    build:
+      context: ..
+      dockerfile: processing/Dockerfile
+    command: ["python", "-m", "processing.streaming.alerts_flow"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPICS: weather.raw.stream,air_quality.raw.stream
+      KAFKA_STARTING_OFFSETS: earliest
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: climate_db
+      MONGODB_ALERTS_COLLECTION: realtime_alerts
+      ALERT_AQI_THRESHOLD: ${ALERT_AQI_THRESHOLD:-100}
+      SPARK_ALERTS_CHECKPOINT_DIR: /var/lib/climate/checkpoint
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+    volumes:
+      - ../checkpoint/alerts:/var/lib/climate/checkpoint
+      - alerts_ivy_cache:/root/.ivy2
+    networks:
+      - ingestion
+
   historical-batch:
     build:
       context: ..
@@ -48,3 +70,4 @@ networks:
 
 volumes:
   historical_ivy_cache:
+  alerts_ivy_cache:

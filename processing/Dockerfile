@@ -16,5 +16,6 @@ COPY processing /workspace/processing
 COPY Ingestion/__init__.py /workspace/Ingestion/__init__.py
 COPY Ingestion/utils/__init__.py /workspace/Ingestion/utils/__init__.py
 COPY Ingestion/utils/locations.py /workspace/Ingestion/utils/locations.py
+COPY Ingestion/utils/partitioning.py /workspace/Ingestion/utils/partitioning.py
 
 CMD ["python", "-m", "processing.streaming.streaming_flow"]
