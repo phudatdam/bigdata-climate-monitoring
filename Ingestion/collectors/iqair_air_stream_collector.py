@@ -28,6 +28,7 @@ from utils.env import load_env_file
 from utils.logger import get_logger, log_event
 from utils.locations import IQAIR_LOCATIONS, display_location, filter_locations, location_names
 from utils.metadata import build_cycle_id, enrich_ingestion_metadata
+from utils.partitioning import station_key
 from utils.retry import retry_call
 from utils.runtime_config import ENV_PATH, build_checkpoint_path
 from utils.serialization import model_to_dict, serialize_record
@@ -171,7 +172,7 @@ def main() -> None:
                     metadata = produce_json_message(
                         producer,
                         topic=args.topic,
-                        key=f"region_{serialized['region']}",
+                        key=station_key(serialized),
                         message=enrich_ingestion_metadata(
                             serialized,
                             pipeline_name=PIPELINE_NAME,
