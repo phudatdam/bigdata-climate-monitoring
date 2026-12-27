@@ -21,7 +21,7 @@ services:
     <<: *spark
     entrypoint: ["python", "-m", "processing.batch.raw_to_curated"]
     environment:
-      SPARK_MASTER: ${SPARK_MASTER:-local[4]}
+      SPARK_MASTER: ${SPARK_MASTER:-local[2]}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
       PYSPARK_PYTHON: python
       PYSPARK_DRIVER_PYTHON: python
