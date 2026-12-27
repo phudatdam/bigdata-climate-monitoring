@@ -281,3 +281,12 @@ Historical features include an elapsed-time six-hour temperature mean, an elapse
 - [air-quality-ml/](air-quality-ml): separate training, scoring, monitoring, MLflow, and Streamlit code; deferred
 
 The ML package expects a separate `Data/` parquet dataset, which is not included in this checkout. Airflow scheduling, forecasting, and production deployment are not required for the local live-dashboard and historical-replay paths. AQI-to-weather advisory matching uses the nearest event timestamp only when it is within 90 minutes; otherwise the dashboard reports no matched AQI reading.
+
+## One-command start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_all.ps1   # add -NoHdfs on low RAM
+powershell -ExecutionPolicy Bypass -File .\scripts\stop_all.ps1
+```
+
+The `scheduler` container (`Ingestion/docker-compose.scheduler.yml`) runs the three stream collectors every `COLLECT_INTERVAL_MINUTES` (default 15).

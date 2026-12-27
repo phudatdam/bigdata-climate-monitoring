@@ -1,3 +1,4 @@
+import { ActiveAlerts } from "./components/ActiveAlerts";
 import { useState } from "react";
 import { WeatherDashboard } from "./components/WeatherDashboard";
 import { LocationSelector } from "./components/LocationSelector";
@@ -228,6 +229,7 @@ export default function App() {
                   No data available for {locationName} on {selectedDate} at {String(selectedHour).padStart(2, '0')}:00.
                 </div>
               )}
+              <ActiveAlerts />
               {!loading && !error && data && (
                 <WeatherDashboard data={data} locationName={locationName} />
               )}

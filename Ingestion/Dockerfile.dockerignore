@@ -1,0 +1,11 @@
+**/.env
+**/node_modules
+**/__pycache__
+data
+exports
+archive
+backup
+logs
+checkpoint
+.venv
+*.zip

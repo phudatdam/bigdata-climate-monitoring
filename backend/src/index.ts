@@ -404,6 +404,33 @@ app.get(
   },
 );
 
+// GET /api/alerts - latest active AQI window per station and source (written by Spark alerts_flow)
+app.get('/api/alerts', async (_req: Request, res: Response) => {
+  try {
+    const since = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const docs = await db.collection(COLLECTION_ALERTS).aggregate([
+      { $match: { window_end: { $gte: since } } },
+      { $sort: { window_end: -1 } },
+      { $group: { _id: { station: '$station_id', source: '$source' }, latest: { $first: '$$ROOT' } } },
+      { $match: { 'latest.status': 'active' } },
+      { $sort: { 'latest.aqi_avg': -1 } },
+    ]).toArray();
+    res.json({
+      alerts: docs.map(({ latest }) => ({
+        station: latest.station_id,
+        source: latest.source,
+        windowStart: latest.timestamp,
+        windowEnd: latest.window_end,
+        aqiAvg: latest.aqi_avg,
+        readings: latest.n,
+      })),
+    });
+  } catch (error) {
+    console.error('alerts query failed', error);
+    res.status(500).json({ error: 'Failed to load alerts' });
+  }
+});
+
 // Derive a weather condition string from cloud_cover percentage
 function cloudCoverToCondition(cloudCover: number | null): string {
   if (cloudCover === null) return "Unavailable";
