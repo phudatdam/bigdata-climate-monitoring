@@ -1,0 +1,62 @@
+x-hdfs: &hdfs
+  image: apache/hadoop:3.3.6
+  user: root
+  restart: unless-stopped
+  networks: [ingestion]
+
+x-env: &env
+  # Gioi han RAM cua moi tien trinh HDFS (mac dinh lay toi 1/4 RAM may ao Docker)
+  HADOOP_HEAPSIZE_MAX: 512m
+  CORE-SITE.XML_fs.defaultFS: hdfs://namenode:8020
+  HDFS-SITE.XML_dfs.replication: "2"
+  HDFS-SITE.XML_dfs.permissions.enabled: "false"
+  HDFS-SITE.XML_dfs.namenode.name.dir: /hadoop/dfs/name
+  HDFS-SITE.XML_dfs.datanode.data.dir: /hadoop/dfs/data
+  # DataNode bi coi la chet sau khoang 60 giay (mac dinh hon 10 phut), de demo
+  HDFS-SITE.XML_dfs.heartbeat.interval: "3"
+  HDFS-SITE.XML_dfs.namenode.heartbeat.recheck-interval: "15000"
+
+services:
+  namenode:
+    <<: *hdfs
+    hostname: namenode
+    command: ["hdfs", "namenode"]
+    ports: ["9870:9870"]
+    environment:
+      <<: *env
+      ENSURE_NAMENODE_DIR: /hadoop/dfs/name
+    volumes:
+      - namenode:/hadoop/dfs
+      - ../exports:/exports:ro
+
+  datanode1:
+    <<: *hdfs
+    hostname: datanode1
+    command: ["hdfs", "datanode"]
+    environment: *env
+    volumes: ["datanode1:/hadoop/dfs"]
+
+  datanode2:
+    <<: *hdfs
+    hostname: datanode2
+    command: ["hdfs", "datanode"]
+    environment: *env
+    volumes: ["datanode2:/hadoop/dfs"]
+
+  datanode3:
+    <<: *hdfs
+    hostname: datanode3
+    command: ["hdfs", "datanode"]
+    environment: *env
+    volumes: ["datanode3:/hadoop/dfs"]
+
+networks:
+  ingestion:
+    external: true
+    name: ingestion_kafka_network
+
+volumes:
+  namenode:
+  datanode1:
+  datanode2:
+  datanode3:

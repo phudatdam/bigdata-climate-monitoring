@@ -1,0 +1,35 @@
+x-spark: &spark
+  build:
+    context: ..
+    dockerfile: processing/Dockerfile
+  networks: [ingestion]
+  volumes:
+    - hdfs_ivy_cache:/root/.ivy2
+
+services:
+  raw-to-hdfs:
+    <<: *spark
+    command: ["python", "-m", "processing.streaming.raw_to_hdfs"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPICS: weather.raw.stream,air_quality.raw.stream,weather.raw.batch,air_quality.raw.batch
+      RAW_TRIGGER: ${RAW_TRIGGER:-1 minute}
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+
+  curated:
+    <<: *spark
+    entrypoint: ["python", "-m", "processing.batch.raw_to_curated"]
+    environment:
+      SPARK_MASTER: ${SPARK_MASTER:-local[4]}
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+
+networks:
+  ingestion:
+    external: true
+    name: ingestion_kafka_network
+
+volumes:
+  hdfs_ivy_cache:
