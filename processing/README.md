@@ -15,7 +15,7 @@ Each event is stored independently. Weather and air-quality APIs can report diff
 
 The shared Spark transformation calculates coordinate projections, Vietnam-local cyclic time features, air density, wind components, dew point, stagnation, and cooling degree days. The historical batch path additionally calculates provider-isolated weather and AQI windows; the two measurement streams and different providers are never blended. The 6-hour temperature mean and 12-hour PM2.5 mean use observations whose event timestamps fall within those elapsed-time windows. The 3-hour pressure delta compares against the nearest earlier same-source weather pressure within 30 minutes of the 3-hour target; it is null when no such observation exists. Its bounded event-time window avoids a station-wide range self-join. Wind shear is a deterministic difference from the preceding same-source weather observation, ordered by timestamp and record ID.
 
-Historical window features are recomputed from all records in the supplied export. Re-exporting the complete retained Kafka history and rerunning the batch lets late events revise affected deterministic Mongo records. A partial export may not contain the window context and must not be treated as a full-history recomputation. There is no streaming watermark or weather/AQI join in the live path.
+Historical window features are recomputed from all records in the supplied export. Re-exporting the complete retained Kafka history and rerunning the batch lets late events revise affected deterministic Mongo records. A partial export may not contain the window context and must not be treated as a full-history recomputation. The observation path has no streaming watermark or weather/AQI join; only the alert query below uses one.
 
 ## Start the processor
 
@@ -41,6 +41,24 @@ docker compose -f processing\docker-compose.yaml up --build processor
 The container uses Python 3.11, Java 17, Spark 3.5.1, and the Spark Kafka/MongoDB connectors. It connects to Kafka over the shared Docker network and writes to `climate_db.realtime_observations` and `climate_db.climate_observations`. Spark's checkpoint is persisted at `checkpoint\processing`.
 
 The processor defaults to `latest` offsets on its first start, then resumes from its checkpoint. Start it before running collectors so it receives their next messages. To replay existing Kafka data, set `KAFKA_STARTING_OFFSETS=earliest` and use a new checkpoint directory; do not remove an existing checkpoint unless you intend to replay the topics.
+
+## Windowed AQI alerts
+
+`processing/streaming/alerts_flow.py` is a second, independent query over the same topics:
+
+```powershell
+docker compose -f processing\docker-compose.yaml up -d --build alerts
+docker compose -f processing\docker-compose.yaml logs -f alerts
+```
+
+It averages US AQI per station and source over 3-hour event-time windows sliding by 1 hour, with a 2-hour watermark, and upserts `climate_db.realtime_alerts` with `_id` = station, source and window start.
+
+- `status` is `active` while the window mean is above `ALERT_AQI_THRESHOLD` (default 100). If later records pull it back down, the same document becomes `resolved`. Windows that never exceeded the threshold are not stored.
+- Records re-sent with the same station, time and source are counted once. Records later than the watermark are dropped.
+- Records stamped more than 1 hour after their Kafka arrival are ignored, because one of them would advance the watermark past all real data.
+- OpenWeatherMap is excluded: it reports a 1-5 index in the `aqi` field, not US AQI.
+
+The first start reads everything Kafka still retains; later starts resume from `checkpoint\alerts`.
 
 ## Processor tests
 
@@ -86,6 +104,21 @@ docker compose -f processing\docker-compose.yaml run --build --rm --no-deps hist
 If the preview reports the expected valid unique record count, run the same command without `--dry-run` to write the Parquet snapshots and upsert the batch. To rebuild the batch image after changing processing code, pass `-BuildProcessor` to `scripts\run_historical_batch.ps1`; otherwise the script uses the existing image. Exports without a manifest remain available for legacy/manual investigation but log that completeness is unverified; Parquet archiving specifically requires a validated complete manifest. No Kafka offsets or streaming Spark checkpoint are reset, and no existing MongoDB documents are deleted. Batch writes only to the durable historical collection.
 
 The batch service defaults to 8 Spark shuffle partitions for the local dataset. Set `SPARK_SQL_SHUFFLE_PARTITIONS` in the Compose environment to tune this for larger exports or available hardware. The PowerShell orchestration entry point is `scripts\run_historical_batch.ps1`; it runs export → manifest validation → Spark batch and writes a transcript in `logs\`. It is suitable for Windows Task Scheduler and does not receive ingestion API keys.
+
+## Streaming benchmark
+
+`processing/benchmarks/run_streaming_benchmark.py` measures Kafka to Spark to MongoDB and runs the crash test. It uses its own topics and its own collections in `climate_benchmark`, and removes them afterwards. With Kafka and MongoDB running, and `processor` and `alerts` stopped so they do not compete for CPU:
+
+```powershell
+docker compose -f processing\docker-compose.yaml build streaming-benchmark
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark rate --rate 1000 --seconds 40
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark drain --partitions 3
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark recovery --rate 1500 --seconds 45
+```
+
+The service is behind the `benchmark` profile, so `docker compose up` never starts it. Run it in Docker rather than directly on Windows: there PySpark restarts its Python workers in every micro-batch, which adds about 4.7 seconds.
+
+Results and the method are in [docs/streaming-benchmark.md](../docs/streaming-benchmark.md).
 
 ## Synthetic scale benchmark
 
