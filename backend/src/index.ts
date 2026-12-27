@@ -456,7 +456,20 @@ app.get('/api/quality', async (_req: Request, res: Response) => {
   }
 });
 
-connectDB()
+// MongoDB can still be starting (e.g. right after Docker restarts), so retry before giving up.
+async function connectWithRetry(attempts = 10): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await connectDB();
+    } catch (error) {
+      if (attempt === attempts) throw error;
+      console.warn(`MongoDB not ready (attempt ${attempt}/${attempts}), retrying in 3 s`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
+
+connectWithRetry()
   .then(() =>
     app.listen(PORT, () =>
       console.log(`Server running on http://localhost:${PORT}`),

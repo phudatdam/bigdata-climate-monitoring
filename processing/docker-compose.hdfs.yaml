@@ -10,6 +10,7 @@ services:
   raw-to-hdfs:
     <<: *spark
     command: ["python", "-m", "processing.streaming.raw_to_hdfs"]
+    restart: on-failure  # NameNode con o safe mode luc khoi dong thi thu lai
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_TOPICS: weather.raw.stream,air_quality.raw.stream,weather.raw.batch,air_quality.raw.batch
