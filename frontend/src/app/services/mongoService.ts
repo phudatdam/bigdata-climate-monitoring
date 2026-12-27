@@ -214,14 +214,6 @@ export async function fetchHistoricalRecords(
   return get<HistoricalPage>(`/api/history/${locationId}?${params}`, signal);
 }
 
-export async function fetchForecast(locationId: string, date?: string, hour?: number) {
-  const params = new URLSearchParams();
-  if (date) params.set('date', date);
-  if (hour !== undefined) params.set('hour', String(hour));
-  const q = params.toString() ? `?${params}` : '';
-  return get<import('../types/weather').ForecastData>(`/api/forecast/${locationId}${q}`);
-}
-
 export async function fetchDataQuality(
   locationId: string,
   options?: {

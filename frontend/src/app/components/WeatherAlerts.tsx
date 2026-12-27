@@ -57,15 +57,6 @@ function windAlert(speed: number | null): Alert | null {
   return null;
 }
 
-function cloudAlert(cover: number | null): Alert | null {
-  if (cover === null) return null;
-  if (cover > 70)
-    return { id: 'cloud', severity: 'info', title: 'Overcast Sky', description: `${cover}% cloud cover — Gloomy conditions, rain likely.` };
-  if (cover >= 41)
-    return { id: 'cloud', severity: 'info', title: 'Mostly Cloudy', description: `${cover}% cloud cover — Overcast and cool.` };
-  return null;
-}
-
 function pressureDropAlert(current: CurrentWeather, hourly: HourlyData[]): Alert | null {
   if (hourly.length < 3) return null;
   const strongWind = current.windSpeed !== null && current.windSpeed >= 10.8;
@@ -88,22 +79,9 @@ function pm25Alert(pm25: number): Alert | null {
     return { id: 'pm25', severity: 'danger', title: 'Unhealthy Air Quality (PM2.5)', description: `${pm25} μg/m³ — Health effects for the general public. Reduce prolonged outdoor exertion.` };
   if (pm25 >= 35.5)
     return { id: 'pm25', severity: 'warning', title: 'Poor Air Quality (PM2.5)', description: `${pm25} μg/m³ — Sensitive groups (children, elderly, respiratory conditions) should limit outdoor activity.` };
-  if (pm25 >= 12.1)
+  if (pm25 >= 9.1)
     return { id: 'pm25', severity: 'info', title: 'Moderate Air Quality (PM2.5)', description: `${pm25} μg/m³ — Acceptable for most, but unusually sensitive individuals may experience minor symptoms.` };
-  return null; // 0–12 Good — no alert needed
-}
-
-// Solar radiation — day/night indicator and renewable energy tiers
-function solarAlert(radiation: number): Alert | null {
-  if (radiation === 0)
-    return { id: 'solar', severity: 'info', title: 'Nighttime', description: 'Solar radiation: 0 W/m² — No solar generation. Night-mode operations active.' };
-  if (radiation <= 100)
-    return { id: 'solar', severity: 'info', title: 'Low Solar Radiation', description: `${radiation} W/m² — Dawn / dusk or heavy overcast. Minimal solar panel output.` };
-  if (radiation <= 400)
-    return { id: 'solar', severity: 'info', title: 'Moderate Solar Radiation', description: `${radiation} W/m² — Partial generation possible. Panels operating at reduced capacity.` };
-  if (radiation <= 700)
-    return { id: 'solar', severity: 'info', title: 'High Solar Radiation', description: `${radiation} W/m² — Good generation conditions. Solar panels near rated output.` };
-  return { id: 'solar', severity: 'info', title: 'Peak Solar Radiation', description: `${radiation} W/m² — Optimal conditions for solar generation. Maximum output expected.` };
+  return null; // 0–9 Good — no alert needed
 }
 
 // ─── Severity styling ─────────────────────────────────────────────────────────
@@ -133,12 +111,9 @@ export function WeatherAlerts({ current, hourly, latestAirQuality }: WeatherAler
     current.temperature !== null ? temperatureAlert(current.temperature) : null,
     precipitationAlert(current.precipitation),
     windAlert(current.windSpeed),
-    cloudAlert(current.cloudCover),
     pressureDropAlert(current, hourly),
     pm25 !== null ? pm25Alert(pm25) : null,
   ].filter((a): a is Alert => a !== null);
-
-  const solar = current.shortwaveRadiation !== null ? solarAlert(current.shortwaveRadiation) : null;
 
   const skyLabel =
     current.cloudCover === null ? null :
@@ -164,7 +139,7 @@ export function WeatherAlerts({ current, hourly, latestAirQuality }: WeatherAler
     <div className="bg-white rounded-lg shadow p-6 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <h3 className="text-lg font-semibold text-gray-900">Weather Advisories</h3>
-        <span className="text-sm text-gray-500">Vietnamese meteorological &amp; EPA guidelines</span>
+        <span className="text-sm text-gray-500">Rule-based, computed in the browser</span>
       </div>
 
       {/* Alert list */}
@@ -207,17 +182,6 @@ export function WeatherAlerts({ current, hourly, latestAirQuality }: WeatherAler
         </div>
       )}
 
-      {/* Informational solar detail (always shown when daytime) */}
-      {current.shortwaveRadiation !== null && current.shortwaveRadiation > 0 && solar && (
-        <div className="flex items-start gap-3 p-3 rounded-lg border bg-blue-50 border-blue-200">
-          <span className="text-xl mt-0.5 shrink-0">☀️</span>
-          <div>
-            <p className="font-semibold text-blue-800 text-sm">{solar.title}</p>
-            <p className="text-sm text-blue-700 opacity-90">{solar.description}</p>
-          </div>
-        </div>
-      )}
-
       {/* Quick reference legend */}
       <details className="text-xs text-gray-500 pt-2 border-t border-gray-100">
         <summary className="cursor-pointer hover:text-gray-700 select-none">Guideline thresholds reference</summary>
@@ -234,16 +198,12 @@ export function WeatherAlerts({ current, hourly, latestAirQuality }: WeatherAler
           <span>💨 17.2–20.7 m/s Gale (Beaufort 8)</span>
           <span>💨 13.9–17.1 m/s Very strong (Beaufort 7)</span>
           <span>💨 10.8–13.8 m/s Strong (Beaufort 6)</span>
-          <span>☁️ &gt;70% Overcast / rain likely</span>
           <span>📉 P&lt;1000 hPa + strong wind → storm</span>
-          <span>🫧 PM2.5 0–12 Good (EPA)</span>
-          <span>🫧 PM2.5 12.1–35.4 Moderate</span>
+          <span>🫧 PM2.5 0–9 Good (EPA)</span>
+          <span>🫧 PM2.5 9.1–35.4 Moderate</span>
           <span>🫧 PM2.5 35.5–55.4 Poor (sensitive groups)</span>
           <span>🫧 PM2.5 55.5–150.4 Unhealthy (all)</span>
           <span>🫧 PM2.5 &gt;150.5 Hazardous</span>
-          <span>☀️ &gt;0 W/m² Daytime · 0 W/m² Nighttime</span>
-          <span>☀️ &gt;400 W/m² Good solar generation</span>
-          <span>☀️ &gt;700 W/m² Peak solar output</span>
         </div>
       </details>
     </div>

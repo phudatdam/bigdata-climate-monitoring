@@ -1,6 +1,6 @@
 # Big Data Climate Monitoring
 
-This repository contains a climate-data ingestion pipeline, Spark processing code, a MongoDB-backed API, and a React dashboard. The supported local path includes both live Kafka-to-Spark processing and an explicit historical Kafka-export batch replay into MongoDB. ML forecasting and HDFS/Airflow deployment remain follow-on work.
+This repository contains a climate-data ingestion pipeline, Spark processing code, a MongoDB-backed API, and a React dashboard. The supported local path includes both live Kafka-to-Spark processing and an explicit historical Kafka-export batch replay into MongoDB. ML forecasting and Airflow deployment are out of scope.
 
 ## Local MVP architecture
 
@@ -224,7 +224,7 @@ npm --prefix frontend install
 npm --prefix frontend run dev
 ```
 
-Open the local Vite URL printed in the terminal (normally `http://localhost:5173`) and select Hanoi. The overview loads weather and air-quality observations through the Express API and labels weather readings older than three hours as stale. The forecast tab intentionally displays an unavailable message until ML predictions are connected.
+Open the local Vite URL printed in the terminal (normally `http://localhost:5173`) and select Hanoi. The overview loads weather and air-quality observations through the Express API and labels weather readings older than three hours as stale. The air-quality charts show US AQI and PM2.5 separately for each source; AQICN PM2.5 values are AQI sub-indices and are not shown as µg/m³.
 
 With MongoDB and the backend available, run the API integration suite. It starts an isolated test API/database and removes only that test database when finished:
 
@@ -275,9 +275,9 @@ Historical features include an elapsed-time six-hour temperature mean, an elapse
 - [Ingestion/](Ingestion): API collectors, Kafka publishers, normalization, validation, checkpoints, and DLQ
 - [processing/](processing): Spark stream processor and existing batch/feature-engineering code
 - [database/](database): local MongoDB Compose setup and initialization utility
-- [backend/](backend): Express API for weather, air quality, and optional forecast reads
+- [backend/](backend): Express API for weather, air quality, and data-quality reads
 - [frontend/](frontend): React dashboard
 - [scripts/run_pipeline_benchmark.ps1](scripts/run_pipeline_benchmark.ps1): synthetic Kafka/Spark/Parquet/Mongo/API measurement runner
 - [air-quality-ml/](air-quality-ml): separate training, scoring, monitoring, MLflow, and Streamlit code; deferred
 
-The ML package expects a separate `Data/` parquet dataset, which is not included in this checkout. HDFS storage, Airflow scheduling, real forecasts, and production deployment are not required for the local live-dashboard and historical-replay paths. AQI-to-weather advisory matching uses the nearest event timestamp only when it is within 90 minutes; otherwise the dashboard reports no matched AQI reading. Forecast views remain unavailable until forecast fields are actually written.
+The ML package expects a separate `Data/` parquet dataset, which is not included in this checkout. Airflow scheduling, forecasting, and production deployment are not required for the local live-dashboard and historical-replay paths. AQI-to-weather advisory matching uses the nearest event timestamp only when it is within 90 minutes; otherwise the dashboard reports no matched AQI reading.
