@@ -13,8 +13,6 @@ interface WeatherDashboardProps {
 }
 
 export function WeatherDashboard({ data, locationName }: WeatherDashboardProps) {
-  const currentAirQuality = closestAirQualityObservation(data.airQuality, data.current.timestamp);
-
   return (
     <div className="space-y-6">
       {/* Current Weather */}
@@ -24,7 +22,10 @@ export function WeatherDashboard({ data, locationName }: WeatherDashboardProps) 
       <WeatherAlerts
         current={data.current}
         hourly={data.hourly}
-        latestAirQuality={currentAirQuality}
+        latestAirQuality={closestAirQualityObservation(
+          data.airQuality.filter((entry) => entry.pm25 !== null),
+          data.current.timestamp,
+        )}
       />
 
       {/* Weather Metrics Grid */}
@@ -37,7 +38,7 @@ export function WeatherDashboard({ data, locationName }: WeatherDashboardProps) 
       </div>
 
       {/* Air Quality Chart */}
-      <AirQualityChart data={data.airQuality} selectedEntry={currentAirQuality} />
+      <AirQualityChart data={data.airQuality} selectedTimestamp={data.current.timestamp} />
     </div>
   );
 }

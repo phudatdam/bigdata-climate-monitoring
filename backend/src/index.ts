@@ -151,6 +151,11 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+// AQICN's pm25 is an AQI sub-index, not a concentration: never expose it as µg/m³.
+function pm25Concentration(doc: Document): number | null {
+  return doc.source === 'aqicn' ? null : nullableNumber(doc.pm2_5);
+}
+
 function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
@@ -340,7 +345,7 @@ app.get("/api/history/:locationId", async (req: Request, res: Response) => {
         precipitation: nullableNumber(doc.precipitation),
         cloudCover: nullableNumber(doc.cloud_cover),
         aqi: nullableNumber(doc.us_aqi),
-        pm25: nullableNumber(doc.pm2_5),
+        pm25: pm25Concentration(doc),
         pm25Mean12h: nullableNumber(doc.pm25_mean_12h),
       })),
       pageSize,
@@ -386,120 +391,12 @@ app.get(
             source:        nullableString(d.source),
             schemaVersion: nullableString(d.schema_version),
             aqi:           nullableNumber(d.us_aqi),
-            pm25:          nullableNumber(d.pm2_5),
+            pm25:          pm25Concentration(d),
             pm25Mean12h:   nullableNumber(d.pm25_mean_12h),
             isStagnantAir: typeof d.is_stagnant_air === 'boolean' ? d.is_stagnant_air : null,
           };
         }),
       );
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: (err as Error).message });
-    }
-  },
-);
-
-// GET /api/forecast/:locationId?date=YYYY-MM-DD&hour=0-23
-// Live (no date): reads forecast fields from realtime_alerts.
-// Historical (with date): reads forecast fields from climate_observations.
-app.get(
-  "/api/forecast/:locationId",
-  async (req: Request, res: Response) => {
-    const stationId = LOCATION_MAP[req.params.locationId as string];
-    if (!stationId) { res.status(400).json({ error: "Unknown location" }); return; }
-
-    const dateParam = req.query.date;
-    if (dateParam !== undefined && !isValidDateParam(dateParam)) {
-      res.status(400).json({ error: "Invalid date. Expected a real YYYY-MM-DD date." });
-      return;
-    }
-    const isLive = !dateParam;
-    const { start, end } = dateWindow(dateParam);
-    const hourParam = req.query.hour !== undefined ? Number(req.query.hour) : undefined;
-    if (hourParam !== undefined && (!Number.isInteger(hourParam) || hourParam < 0 || hourParam > 23)) {
-      res.status(400).json({ error: "Invalid hour. Expected an integer from 0 to 23." });
-      return;
-    }
-
-    // Live forecasts come from realtime_alerts; historical from climate_observations.
-    const forecastCollection = isLive ? COLLECTION_ALERTS : COLLECTION_HISTORICAL;
-
-    try {
-      const forecastFields = Array.from({ length: 6 }, (_, index) => [
-        `weather_temp_forecast_h${index + 1}`,
-        `weather_cloud_cover_forecast_h${index + 1}`,
-        `weather_precipitation_forecast_h${index + 1}`,
-        `weather_pressure_forecast_h${index + 1}`,
-        `weather_wind_speed_forecast_h${index + 1}`,
-        `aq_pm25_forecast_h${index + 1}`,
-      ]).flat();
-      const candidates = (await db
-        .collection(forecastCollection)
-        .find({
-          station_id: stationId,
-          timestamp: { $gte: start, $lt: end },
-          $or: forecastFields.map((field) => ({ [field]: { $type: 'number' } })),
-        })
-        .toArray()) as Document[];
-
-      if (!candidates.length) {
-        res.status(404).json({ error: "Forecast data is not available for this location and time." });
-        return;
-      }
-
-      // Pick the document closest to the requested hour (or most recent if no hour given)
-      let doc: Document;
-      if (hourParam !== undefined && !isNaN(hourParam)) {
-        const targetMs = start.getTime() + hourParam * 60 * 60 * 1000;
-        const target = new Date(targetMs);
-        doc = candidates.reduce((best, d) => {
-          const dDiff = Math.abs(new Date(d.timestamp).getTime() - target.getTime());
-          const bDiff = Math.abs(new Date(best.timestamp).getTime() - target.getTime());
-          return dDiff < bDiff ? d : best;
-        });
-      } else {
-        doc = candidates.reduce((a, b) =>
-          new Date(a.timestamp) > new Date(b.timestamp) ? a : b
-        );
-      }
-
-      const baseHour = Number(formatVietnamHour(doc.timestamp).slice(0, 2));
-      const baseDate = new Date(doc.timestamp);
-
-      const hours = Array.from({ length: 6 }, (_, i) => {
-        const h = i + 1;
-        const forecastTime = new Date(baseDate.getTime() + h * 60 * 60 * 1000);
-        return {
-          hour: h,
-          timestamp: forecastTime.toISOString(),
-          time: formatVietnamHour(forecastTime),
-          temperature:  doc[`weather_temp_forecast_h${h}`]           ?? null,
-          cloudCover:   doc[`weather_cloud_cover_forecast_h${h}`]    ?? null,
-          precipitation:doc[`weather_precipitation_forecast_h${h}`]  ?? null,
-          pressure:     doc[`weather_pressure_forecast_h${h}`]       ?? null,
-          windSpeed:    doc[`weather_wind_speed_forecast_h${h}`]      ?? null,
-          pm25:         doc[`aq_pm25_forecast_h${h}`]                ?? null,
-        };
-      });
-
-      res.json({
-        baseHour,
-        baseTime: `${String(baseHour).padStart(2, '0')}:00`,
-        baseTimestamp: new Date(doc.timestamp).toISOString(),
-        current: {
-          temperature:        nullableNumber(doc.temp_c),
-          humidity:           nullableNumber(doc.humidity),
-          windSpeed:          nullableNumber(doc.wind_speed),
-          pressure:           nullableNumber(doc.pressure),
-          cloudCover:         nullableNumber(doc.cloud_cover),
-          precipitation:      nullableNumber(doc.precipitation),
-          pm25:               nullableNumber(doc.pm2_5),
-          dewPoint:           doc.dew_point        ?? null,
-          pressureDelta3h:    doc.pressure_delta_3h ?? null,
-          tempMean6h:         doc.temp_mean_6h      ?? null,
-        },
-        hours,
-      });
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: (err as Error).message });

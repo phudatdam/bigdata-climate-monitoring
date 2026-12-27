@@ -154,7 +154,6 @@ test('date parameters must be real YYYY-MM-DD calendar dates', async () => {
   for (const endpoint of [
     '/api/weather/hourly/hanoi',
     '/api/air-quality/hanoi',
-    '/api/forecast/hanoi',
   ]) {
     const response = await fetch(`${baseUrl}${endpoint}?date=2026-02-30`);
     assert.equal(response.status, 400, endpoint);
@@ -199,21 +198,6 @@ test('AQI response preserves nullable derived values', async () => {
   assert.equal(record.pm25, 42.5);
   assert.equal(record.source, 'test');
   assert.equal(record.schemaVersion, 'v1');
-});
-
-test('forecast remains unavailable until forecast values exist', async () => {
-  const unavailable = await fetch(
-    `${baseUrl}/api/forecast/hanoi?date=2026-11-07`,
-  );
-  assert.equal(unavailable.status, 404);
-  assert.deepEqual(await unavailable.json(), {
-    error: 'Forecast data is not available for this location and time.',
-  });
-
-  const invalidHour = await fetch(
-    `${baseUrl}/api/forecast/hanoi?hour=24`,
-  );
-  assert.equal(invalidHour.status, 400);
 });
 
 test('valid date with no observations returns an empty array', async () => {
