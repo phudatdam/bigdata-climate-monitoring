@@ -61,8 +61,6 @@ Ingestion/
 `-- requirements.txt
 ```
 
-The root `docker-compose.airflow.yml` and the old Spark-submit DAG are an unsupported scaffold. Use the root [`scripts\run_historical_batch.ps1`](../scripts/run_historical_batch.ps1) with Windows Task Scheduler for local batch orchestration; live collection remains in the collector processes.
-
 ## Kafka topics
 
 - `weather.raw.stream`

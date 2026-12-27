@@ -97,7 +97,7 @@ Replace the example filename in both paths with the generated export. After revi
 
 ### 3b. Optional: schedule a historical batch
 
-For this single-machine assignment, Windows Task Scheduler is the supported local scheduler; the separate Airflow Compose stack is not part of the MVP and its Spark-submit scaffold is not configured. The script exports and validates a complete retained Kafka snapshot before running the batch, writes a transcript under `logs\`, and returns a failing exit code if any step fails. It does not need provider API keys:
+For this single-machine assignment, Windows Task Scheduler is the supported local scheduler. The script exports and validates a complete retained Kafka snapshot before running the batch, writes a transcript under `logs\`, and returns a failing exit code if any step fails. It does not need provider API keys:
 
 ```powershell
 .\scripts\run_historical_batch.ps1 -DryRun
@@ -278,9 +278,6 @@ Historical features include an elapsed-time six-hour temperature mean, an elapse
 - [backend/](backend): Express API for weather, air quality, and data-quality reads
 - [frontend/](frontend): React dashboard
 - [scripts/run_pipeline_benchmark.ps1](scripts/run_pipeline_benchmark.ps1): synthetic Kafka/Spark/Parquet/Mongo/API measurement runner
-- [air-quality-ml/](air-quality-ml): separate training, scoring, monitoring, MLflow, and Streamlit code; deferred
-
-The ML package expects a separate `Data/` parquet dataset, which is not included in this checkout. Airflow scheduling, forecasting, and production deployment are not required for the local live-dashboard and historical-replay paths. AQI-to-weather advisory matching uses the nearest event timestamp only when it is within 90 minutes; otherwise the dashboard reports no matched AQI reading.
 
 ## One-command start
 
