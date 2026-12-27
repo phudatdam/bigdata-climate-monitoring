@@ -156,7 +156,9 @@ def build_feature_frame(kafka_stream: DataFrame) -> DataFrame:
         .withColumn("cloud_cover", F.col("cloud_cover_pct"))
         .withColumn("soil_temperature", F.col("soil_temperature_0_to_7cm_c"))
         .withColumn("shortwave_radiation", F.col("shortwave_radiation_wm2"))
-        .withColumn("pm2_5", F.col("pm25"))
+        # AQICN reports PM2.5 as an AQI sub-index; every other source reports µg/m³.
+        .withColumn("pm2_5", F.when(F.col("source") != "aqicn", F.col("pm25")))
+        .withColumn("pm25_aqi", F.when(F.col("source") == "aqicn", F.col("pm25")))
         .withColumn("us_aqi", F.col("aqi"))
         .withColumn(
             "_record_type",
@@ -172,7 +174,7 @@ def build_feature_frame(kafka_stream: DataFrame) -> DataFrame:
             & F.col("source").isNotNull()
             & (
                 (F.col("is_weather") & F.col("temp_c").isNotNull())
-                | (F.col("is_air_quality") & (F.col("pm2_5").isNotNull() | F.col("us_aqi").isNotNull()))
+                | (F.col("is_air_quality") & (F.col("pm25").isNotNull() | F.col("us_aqi").isNotNull()))
             )
         )
     )
@@ -319,6 +321,7 @@ def build_feature_frame(kafka_stream: DataFrame) -> DataFrame:
             "soil_temperature",
             "shortwave_radiation",
             "pm2_5",
+            "pm25_aqi",
             "us_aqi",
             "coord_X",
             "coord_Y",

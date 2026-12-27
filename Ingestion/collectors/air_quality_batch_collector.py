@@ -15,6 +15,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from producers.dlq_producer import build_dlq_message, send_to_dlq
 from producers.kafka_producer import build_producer, enqueue_json_message
+from utils.history_cache import cache_path, load_payload
 from utils.logger import get_logger, log_event
 from utils.locations import OPEN_METEO_LOCATIONS, filter_locations, location_names
 from utils.metadata import build_batch_id, enrich_ingestion_metadata
@@ -38,11 +39,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--topic", default=AIR_QUALITY_BATCH_TOPIC)
     parser.add_argument("--dlq-topic", default=AIR_QUALITY_DLQ_TOPIC)
     parser.add_argument("--locations", nargs="*", default=location_names(OPEN_METEO_LOCATIONS))
+    parser.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Read responses saved by scripts/download_history.py instead of calling the API.",
+    )
     return parser.parse_args()
 
 
-def fetch_air_quality_history(location: dict[str, Any], start_date: str, end_date: str) -> dict[str, Any]:
-    params = {
+def build_air_quality_params(location: dict[str, Any], start_date: str, end_date: str) -> dict[str, Any]:
+    return {
         "latitude": location["latitude"],
         "longitude": location["longitude"],
         "start_date": start_date,
@@ -50,6 +56,10 @@ def fetch_air_quality_history(location: dict[str, Any], start_date: str, end_dat
         "hourly": "pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi",
         "timezone": "UTC",
     }
+
+
+def fetch_air_quality_history(location: dict[str, Any], start_date: str, end_date: str) -> dict[str, Any]:
+    params = build_air_quality_params(location, start_date, end_date)
 
     def make_request() -> dict[str, Any]:
         response = requests.get(OPEN_METEO_AIR_QUALITY_URL, params=params, timeout=30)
@@ -108,15 +118,27 @@ def _send_dlq_event(
     normalized_payload: dict[str, Any] | None = None,
     event_time: str | None = None,
 ) -> None:
-    message = build_dlq_message(
-        batch_id=batch_id,
-        original_topic=topic,
-        error_type=error_type,
-        error_message=error_message,
-        raw_payload=raw_payload,
-        normalized_payload=normalized_payload,
-    )
-    send_to_dlq(producer, dlq_topic=dlq_topic, message=message)
+    try:
+        send_to_dlq(
+            producer=producer,
+            dlq_topic=dlq_topic,
+            key=f"city_{city.lower().replace(' ', '_')}",
+            message=build_dlq_message(
+                pipeline_name=PIPELINE_NAME,
+                batch_id=batch_id,
+                entity="air_quality",
+                source="open-meteo",
+                city=city,
+                event_time=event_time,
+                topic=topic,
+                error_type=error_type,
+                error_message=error_message,
+                raw_payload=raw_payload,
+                normalized_payload=normalized_payload,
+            ),
+        )
+    except Exception as exc:
+        log_event(LOGGER, "air_quality_dlq_failed", city=city, error=str(exc), original_error=error_message)
 
 
 def main() -> None:
@@ -155,7 +177,12 @@ def main() -> None:
     try:
         for location in locations:
             try:
-                payload = fetch_air_quality_history(location, args.start_date, args.end_date)
+                if args.cache_dir:
+                    payload = load_payload(
+                        cache_path(args.cache_dir, "air_quality", location["city"], args.start_date, args.end_date)
+                    )
+                else:
+                    payload = fetch_air_quality_history(location, args.start_date, args.end_date)
             except Exception as exc:
                 failed_count += 1
                 log_event(LOGGER, "air_quality_fetch_failed", city=location["city"], error=str(exc))
@@ -201,7 +228,7 @@ def main() -> None:
                     enqueue_json_message(
                         producer,
                         topic=args.topic,
-                        key=f"region_{normalized['region']}",
+                        key=normalized["city"],
                         message=enrich_ingestion_metadata(
                             payload_message,
                             pipeline_name=PIPELINE_NAME,

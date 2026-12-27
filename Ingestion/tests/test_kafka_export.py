@@ -71,14 +71,14 @@ class FakeConsumer:
 
 
 class KafkaExportTests(unittest.TestCase):
-    def _run_export(self, messages, max_messages):
+    def _run_export(self, messages, max_messages=0, topics=("weather.raw.stream",)):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         output_path = Path(temporary_directory.name) / "export.jsonl"
         consumer = FakeConsumer(messages)
         with patch("Ingestion.utils.kafka_export.build_consumer", return_value=consumer):
             manifest = export_messages(
-                topics=["weather.raw.stream"],
+                topics=list(topics),
                 output_path=output_path,
                 bootstrap_servers=["localhost:9092"],
                 group_id="export-test",
@@ -160,11 +160,11 @@ class KafkaExportTests(unittest.TestCase):
     def test_export_expands_comma_separated_topics(self):
         messages = [
             FakeMessage("weather.raw.batch", 0, 0, b'{"w":1}'),
-            FakeMessage("weather.raw.batch", 0, 1, error=FakeError(KafkaError._PARTITION_EOF)),
+            FakeMessage("weather.raw.batch", 0, 2, error=FakeError(KafkaError._PARTITION_EOF)),
             FakeMessage("air_quality.raw.batch", 0, 0, b'{"a":1}'),
-            FakeMessage("air_quality.raw.batch", 0, 1, error=FakeError(KafkaError._PARTITION_EOF)),
+            FakeMessage("air_quality.raw.batch", 0, 2, error=FakeError(KafkaError._PARTITION_EOF)),
         ]
-        output_path, manifest_path, manifest = self._run_export(
+        _, manifest, _ = self._run_export(
             messages,
             topics=["weather.raw.batch,air_quality.raw.batch"],
         )

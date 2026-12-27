@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from Ingestion.collectors.air_quality_batch_collector import (
+    _send_dlq_event,
     fetch_air_quality_history,
     iter_hourly_air_quality_records,
 )
@@ -45,6 +46,24 @@ class AirQualityBatchCollectorTests(unittest.TestCase):
         self.assertEqual(normalized.station_id, "open-meteo_hanoi")
         self.assertEqual(normalized.pm25, 42.5)
         self.assertEqual(normalized.aqi, 119)
+
+    def test_failed_fetch_is_sent_to_the_dlq(self):
+        with patch("Ingestion.collectors.air_quality_batch_collector.send_to_dlq") as send:
+            _send_dlq_event(
+                Mock(),
+                dlq_topic="air_quality.raw.dlq",
+                batch_id="batch-1",
+                error_type="fetch_failed",
+                error_message="HTTP 429",
+                raw_payload={},
+                city="Hanoi",
+                topic="air_quality.raw.batch",
+            )
+
+        message = send.call_args.kwargs["message"]
+        self.assertEqual(message["entity"], "air_quality")
+        self.assertEqual(message["target_topic"], "air_quality.raw.batch")
+        self.assertEqual(message["error_message"], "HTTP 429")
 
 
 if __name__ == "__main__":
