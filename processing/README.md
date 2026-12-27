@@ -107,13 +107,16 @@ The batch service defaults to 8 Spark shuffle partitions for the local dataset. 
 
 ## Streaming benchmark
 
-`processing/benchmarks/run_streaming_benchmark.py` measures Kafka to Spark to MongoDB and runs the crash test. It needs Python with the packages of `Ingestion`, `processing` and `database`, and a Spark that can write a local checkpoint. It uses its own topics and its own collections in `climate_benchmark`, and removes them afterwards:
+`processing/benchmarks/run_streaming_benchmark.py` measures Kafka to Spark to MongoDB and runs the crash test. It uses its own topics and its own collections in `climate_benchmark`, and removes them afterwards. With Kafka and MongoDB running, and `processor` and `alerts` stopped so they do not compete for CPU:
 
 ```powershell
-python -m processing.benchmarks.run_streaming_benchmark rate --rate 1000 --seconds 40
-python -m processing.benchmarks.run_streaming_benchmark drain --partitions 3
-python -m processing.benchmarks.run_streaming_benchmark recovery --rate 1500 --seconds 45
+docker compose -f processing\docker-compose.yaml build streaming-benchmark
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark rate --rate 1000 --seconds 40
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark drain --partitions 3
+docker compose -f processing\docker-compose.yaml run --rm streaming-benchmark recovery --rate 1500 --seconds 45
 ```
+
+The service is behind the `benchmark` profile, so `docker compose up` never starts it. Run it in Docker rather than directly on Windows: there PySpark restarts its Python workers in every micro-batch, which adds about 4.7 seconds.
 
 Results and the method are in [docs/streaming-benchmark.md](../docs/streaming-benchmark.md).
 

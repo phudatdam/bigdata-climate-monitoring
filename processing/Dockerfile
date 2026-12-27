@@ -1,4 +1,4 @@
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm AS processor
 
 ENV DEBIAN_FRONTEND=noninteractive \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
@@ -19,3 +19,10 @@ COPY Ingestion/utils/locations.py /workspace/Ingestion/utils/locations.py
 COPY Ingestion/utils/partitioning.py /workspace/Ingestion/utils/partitioning.py
 
 CMD ["python", "-m", "processing.streaming.streaming_flow"]
+
+# Same code plus the Kafka/MongoDB clients that the streaming benchmark harness uses.
+FROM processor AS benchmark
+RUN pip install --no-cache-dir confluent-kafka==2.13.2 pymongo==4.10.1
+
+# Last stage = default target, so the services build the plain processor image.
+FROM processor

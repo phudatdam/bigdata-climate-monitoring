@@ -63,6 +63,30 @@ services:
       - ingestion
     entrypoint: ["python", "-m", "processing.batch.historical_flow"]
 
+  # docker compose -f processing/docker-compose.yaml run --rm --build streaming-benchmark rate --rate 1000
+  streaming-benchmark:
+    profiles: ["benchmark"]
+    build:
+      context: ..
+      dockerfile: processing/Dockerfile
+      target: benchmark
+    init: true
+    environment:
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+    entrypoint:
+      - python
+      - -m
+      - processing.benchmarks.run_streaming_benchmark
+      - --bootstrap-servers=kafka:29092
+      - --mongodb-uri=mongodb://mongodb:27017
+      - --report-dir=/workspace/benchmark-reports
+    volumes:
+      - ../logs/benchmarks:/workspace/benchmark-reports
+      - streaming_benchmark_ivy_cache:/root/.ivy2
+    networks:
+      - ingestion
+
 networks:
   ingestion:
     external: true
@@ -71,3 +95,4 @@ networks:
 volumes:
   historical_ivy_cache:
   alerts_ivy_cache:
+  streaming_benchmark_ivy_cache:
