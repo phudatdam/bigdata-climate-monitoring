@@ -26,6 +26,7 @@ from utils.checkpoint import (
 from utils.logger import get_logger, log_event
 from utils.locations import OPEN_METEO_LOCATIONS, filter_locations, location_names
 from utils.metadata import build_cycle_id, enrich_ingestion_metadata
+from utils.partitioning import station_key
 from utils.retry import retry_call
 from utils.runtime_config import build_checkpoint_path
 from utils.serialization import model_to_dict, serialize_record
@@ -58,7 +59,7 @@ def fetch_air_current(location: dict[str, Any]) -> dict[str, Any]:
         "latitude": location["latitude"],
         "longitude": location["longitude"],
         "current": "pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi",
-        "timezone": "Asia/Bangkok",
+        "timezone": "UTC",
     }
 
     def make_request() -> dict[str, Any]:
@@ -138,7 +139,7 @@ def main() -> None:
                     metadata = produce_json_message(
                         producer,
                         topic=args.topic,
-                        key=f"region_{serialized['region']}",
+                        key=station_key(serialized),
                         message=enrich_ingestion_metadata(
                             serialized,
                             pipeline_name=PIPELINE_NAME,

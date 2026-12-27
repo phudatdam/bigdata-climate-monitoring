@@ -242,7 +242,7 @@ npm --prefix frontend test
 
 - `climate_db.realtime_observations`: recent measurements used by the dashboard; records expire after 48 hours
 - `climate_db.climate_observations`: durable measurements used by date-selected historical views
-- `climate_db.realtime_alerts`: reserved for future forecast output; not populated by this non-ML MVP
+- `climate_db.realtime_alerts`: windowed AQI alerts written by the `alerts` service (see [processing/README.md](processing/README.md#windowed-aqi-alerts)); the forecast endpoint ignores these documents
 
 Each Kafka event becomes a document with canonical lowercase `station_id`, UTC BSON `timestamp`, `source`, and `schema_version` (carried from ingestion `data_version`, currently `v1`). Weather and AQI are separate records. Measurements absent from the source remain null rather than being replaced with zero.
 

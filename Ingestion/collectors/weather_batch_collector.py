@@ -19,6 +19,7 @@ from producers.kafka_producer import build_producer, enqueue_json_message
 from utils.logger import get_logger, log_event
 from utils.locations import OPEN_METEO_LOCATIONS, filter_locations, location_names
 from utils.metadata import build_batch_id, enrich_ingestion_metadata
+from utils.partitioning import station_key
 from utils.retry import retry_call
 from utils.serialization import serialize_record
 from validators.normalized_schema import normalize_weather
@@ -232,7 +233,7 @@ def main() -> None:
                     enqueue_json_message(
                         producer,
                         topic=args.topic,
-                        key=f"region_{normalized['region']}",
+                        key=station_key(normalized),
                         message=enriched,
                         on_delivery=lambda error, kafka_message, city=normalized["city"], event_time=normalized["event_time"].isoformat(), raw=raw_record, record=normalized_payload: handle_delivery(
                             error,
