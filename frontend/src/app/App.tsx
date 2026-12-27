@@ -195,12 +195,7 @@ export default function App() {
           )}
 
           {activeTab === 'data-quality' && (
-            <DataQualityDashboard
-              locationId={selectedLocation}
-              locationName={locationName}
-              selectedDate={selectedDate}
-              isLive={isLive}
-            />
+            <DataQualityDashboard />
           )}
 
           {/* ── Overview tab ── */}
