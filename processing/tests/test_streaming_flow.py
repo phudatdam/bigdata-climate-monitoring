@@ -105,7 +105,9 @@ class StreamingFlowTests(unittest.TestCase):
         self.assertEqual(air_row["station_id"], "hanoi")
         self.assertEqual(air_row["schema_version"], "v1")
         self.assertIsNone(air_row["temp_c"])
-        self.assertEqual(air_row["pm2_5"], 42.0)
+        self.assertIsNone(air_row["pm2_5"])
+        self.assertEqual(air_row["pm25_aqi"], 42.0)
+        self.assertIsNone(weather_row["pm25_aqi"])
         self.assertEqual(air_row["us_aqi"], 119.0)
         self.assertEqual(weather_row["timestamp"].isoformat(), "2026-11-07T10:00:00")
         self.assertIn("open-meteo", weather_row["_id"])
@@ -327,16 +329,9 @@ class StreamingFlowTests(unittest.TestCase):
                 {row["source"] for row in archived.select("source").collect()},
                 {"open-meteo", "aqicn"},
             )
-            self.assertTrue(
-                (
-                    snapshot_path
-                    / "data"
-                    / "year=2026"
-                    / "month=11"
-                    / "day=08"
-                    / "source=aqicn"
-                ).is_dir()
-            )
+            month_path = snapshot_path / "data" / "year=2026" / "month=11"
+            self.assertEqual(len(list(month_path.glob("*.parquet"))), 1)
+            self.assertEqual([path for path in month_path.iterdir() if path.is_dir()], [])
 
     def test_batch_windows_use_elapsed_time_not_record_counts(self):
         base_time = "2026-11-08T12:00:00Z"
@@ -355,7 +350,7 @@ class StreamingFlowTests(unittest.TestCase):
             is_weather = topic == "weather.raw.stream"
             record = {
                 "event_id": f"window-test-{index}",
-                "source": "open-meteo" if is_weather else "aqicn",
+                "source": "open-meteo" if is_weather else "iqair",
                 "region": "bac",
                 "city": "Hanoi",
                 "latitude": 21.0285,
@@ -394,11 +389,11 @@ class StreamingFlowTests(unittest.TestCase):
             for row in observations
         }
         weather_result = by_source[("open-meteo", "2026-11-08T12:00:00")]
-        aqi_result = by_source[("aqicn", "2026-11-08T12:00:00")]
+        air_result = by_source[("iqair", "2026-11-08T12:00:00")]
 
         self.assertAlmostEqual(weather_result["temp_mean_6h"], 30.0)
         self.assertAlmostEqual(weather_result["pressure_delta_3h"], -10.0)
-        self.assertAlmostEqual(aqi_result["pm25_mean_12h"], 24.0)
+        self.assertAlmostEqual(air_result["pm25_mean_12h"], 24.0)
 
     def test_windows_are_source_isolated_and_recompute_after_late_events(self):
         def exported_row(topic, source, timestamp, temperature=None, pm25=None, pressure=None, offset=0):
@@ -478,7 +473,8 @@ class StreamingFlowTests(unittest.TestCase):
         self.assertAlmostEqual(replayed_noon["temp_mean_6h"], 30.0)
         self.assertAlmostEqual(replayed_noon["pressure_delta_3h"], -12.0)
         self.assertAlmostEqual(alternate_weather["temp_mean_6h"], 90.0)
-        self.assertAlmostEqual(aqicn_noon["pm25_mean_12h"], 20.0)
+        self.assertIsNone(aqicn_noon["pm25_mean_12h"])
+        self.assertEqual(aqicn_noon["pm25_aqi"], 30.0)
         self.assertAlmostEqual(iqair_noon["pm25_mean_12h"], 150.0)
 
 

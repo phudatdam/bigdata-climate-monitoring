@@ -261,7 +261,8 @@ Each Kafka event becomes a document with canonical lowercase `station_id`, UTC B
 | `wind_dir` | Degrees clockwise from north |
 | `precipitation` | mm |
 | `shortwave_radiation` | W/m² |
-| `pm2_5` | Provider concentration value in µg/m³ when supplied |
+| `pm2_5` | Concentration in µg/m³; null for AQICN, which does not supply it |
+| `pm25_aqi` | AQICN's PM2.5 AQI sub-index (not a concentration); null for other sources |
 | `us_aqi` | Provider's AQI scale (scale may differ by source) |
 | `schema_version` | Version of the normalized ingestion contract |
 
