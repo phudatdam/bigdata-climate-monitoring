@@ -132,6 +132,33 @@ From the repository root, run:
 
 Start with the 100-record no-write smoke run, then increase sizes sequentially only while Docker remains healthy. The runner defaults to 100 Spark records and 1,000 Kafka records. Spark uses `local[1]` by default; set `SPARK_MASTER` and `SPARK_SQL_SHUFFLE_PARTITIONS` in the environment only when intentionally tuning a larger run. The generator writes deterministic synthetic weather/AQI Kafka-shaped envelopes and a completeness manifest; no provider is contacted and no synthetic records are written to the live climate Kafka topics. A disposable uniquely named Kafka topic measures broker produce/consume throughput and is deleted afterward. Spark reports transform/count, partitioned Parquet write/read-back, file counts and bytes. By default it also writes to the isolated `climate_benchmark.synthetic_observations` database/collection; pass `-SkipMongo` to omit that stage. An API sample runs against the current history endpoint separately and is not under synthetic load. Reports are saved in ignored `logs\benchmarks\`; snapshots live in ignored `exports\benchmark\` and `archive\benchmark_runs\`. Record the computer, container limits, and Spark settings alongside results. Do not extrapolate a workstation result to production capacity.
 
+## Batch views (Spark SQL)
+
+`processing/batch/views.py` recomputes the aggregated collections from the full history. With no arguments it reads every `*.jsonl` directly under `exports\`; repeated records are counted once.
+
+```powershell
+docker compose -f processing\docker-compose.yaml run --build --rm --no-deps --entrypoint python historical-batch -m processing.batch.views
+```
+
+Useful options: `--input /workspace/exports/<file>.jsonl`, `--curated hdfs://namenode:8020/climate/curated` (Parquet from `raw_to_curated`), and `--dry-run` (compute and print, write nothing). Set `$env:SPARK_MASTER = "local[4]"` first; the service defaults to one core.
+
+| Collection | One document per | `_id` |
+| --- | --- | --- |
+| `batch_daily` | province, source, Vietnamese calendar day | `hanoi\|open-meteo\|2025-01-02` |
+| `batch_monthly` | province, source, month | `hanoi\|open-meteo\|2025-01` |
+| `batch_ranking` | source, period (a year or `all`), province | `open-meteo\|all\|hanoi` |
+| `batch_patterns` | source, region, dimension (`hour`, `season`, `wind`, `rain`), bucket | `open-meteo\|all\|wind\|0` |
+
+**Each run replaces these four collections as a whole**, so running it on a small sample discards the results of a larger run. It never touches `climate_observations` or the realtime collections.
+
+Rules applied:
+
+- Sources are never mixed. AQICN is left out of every PM2.5 figure because its value is an index, not µg/m³; OpenWeatherMap is left out of `us_aqi_avg` because it uses a 1-5 scale.
+- A day needs at least 18 hours of data to count towards means, WHO days (24-hour mean above 15 µg/m³) and rankings.
+- `temp_anomaly` is the month minus the mean of the same calendar month over all years in the input. It is null when only one year is available.
+- Provinces with identical values share a rank: the air quality model has a coarse grid, and neighbouring provinces can fall into one cell.
+- `pm25_deviation` compares a wind or rain bucket with the same province, month and hour of day, so it is not just the effect of season or night-time. It is an association, not a proven cause.
+
 ## Expected MongoDB documents
 
 `station_id` is the canonical lowercase city name used by the API (`hanoi`, `da nang`, etc.). Weather and air-quality messages are separate documents; fields not present in the source event remain null. The backend filters for records containing the requested measurements.
