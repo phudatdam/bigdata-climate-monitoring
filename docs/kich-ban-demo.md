@@ -51,7 +51,7 @@ Mất khoảng 35 giây trên máy đã thử. Cuối màn hình có bảng top 
 docker compose -f database\docker-compose.mongo.yml exec mongodb mongosh climate_db --quiet --eval "db.batch_ranking.find({period:'all'},{_id:0,rank:1,city:1,pm25_avg:1,days_over_who:1,days:1}).sort({rank:1,city:1}).limit(10).forEach(r=>print(r.rank,r.city,r.pm25_avg.toFixed(1),r.days_over_who+'/'+r.days))"
 ```
 
-**Nói:** "Hà Nội có 716 trên 730 ngày vượt 15 µg/m³. Hà Nội, Bắc Ninh và Bắc Giang đồng hạng vì nằm chung một ô lưới của mô hình."
+**Nói:** "Từ tháng 8/2022 đến hết 2025, Hà Nội có 1.218 trên 1.245 ngày vượt 15 µg/m³. Hà Nội, Bắc Ninh và Bắc Giang đồng hạng vì nằm chung một ô lưới của mô hình."
 
 ## Bước 5. Tắt Spark, gửi dữ liệu, bật lại (90 giây)
 
@@ -79,4 +79,4 @@ Mở web hoặc log `processor` để thấy dữ liệu gửi lúc Spark tắt 
 
 **Các con số này có phải đo tại trạm không?** Không. Đây là kết quả mô hình lấy qua Open-Meteo.
 
-**Không khí năm 2025 xấu hơn 2024 à?** Số trung bình có tăng, nhưng nhóm không kết luận như vậy: chưa loại trừ được khả năng mô hình thay phiên bản giữa hai năm.
+**Không khí năm 2025 xấu hơn 2024 à?** Trung bình cả nước tăng từ 21,4 lên 28,3 µg/m³, nhưng nhóm không kết luận như vậy: chưa loại trừ được khả năng mô hình thay phiên bản giữa hai năm.
