@@ -3,7 +3,6 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import { MongoClient, Document } from 'mongodb';
 import path from 'path';
-import { computeDataQualityReport } from './dataQuality';
 
 dotenv.config({ path: process.env.ENV_FILE ?? path.resolve(process.cwd(), '.env') });
 
@@ -149,6 +148,11 @@ function formatVietnamHour(value: Date | string): string {
 
 function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+// AQICN's pm25 is an AQI sub-index, not a concentration: never expose it as µg/m³.
+function pm25Concentration(doc: Document): number | null {
+  return doc.source === 'aqicn' ? null : nullableNumber(doc.pm2_5);
 }
 
 function nullableString(value: unknown): string | null {
@@ -340,7 +344,7 @@ app.get("/api/history/:locationId", async (req: Request, res: Response) => {
         precipitation: nullableNumber(doc.precipitation),
         cloudCover: nullableNumber(doc.cloud_cover),
         aqi: nullableNumber(doc.us_aqi),
-        pm25: nullableNumber(doc.pm2_5),
+        pm25: pm25Concentration(doc),
         pm25Mean12h: nullableNumber(doc.pm25_mean_12h),
       })),
       pageSize,
@@ -386,7 +390,7 @@ app.get(
             source:        nullableString(d.source),
             schemaVersion: nullableString(d.schema_version),
             aqi:           nullableNumber(d.us_aqi),
-            pm25:          nullableNumber(d.pm2_5),
+            pm25:          pm25Concentration(d),
             pm25Mean12h:   nullableNumber(d.pm25_mean_12h),
             isStagnantAir: typeof d.is_stagnant_air === 'boolean' ? d.is_stagnant_air : null,
           };
@@ -399,113 +403,32 @@ app.get(
   },
 );
 
-// GET /api/forecast/:locationId?date=YYYY-MM-DD&hour=0-23
-// Live (no date): reads forecast fields from realtime_alerts.
-// Historical (with date): reads forecast fields from climate_observations.
-app.get(
-  "/api/forecast/:locationId",
-  async (req: Request, res: Response) => {
-    const stationId = LOCATION_MAP[req.params.locationId as string];
-    if (!stationId) { res.status(400).json({ error: "Unknown location" }); return; }
-
-    const dateParam = req.query.date;
-    if (dateParam !== undefined && !isValidDateParam(dateParam)) {
-      res.status(400).json({ error: "Invalid date. Expected a real YYYY-MM-DD date." });
-      return;
-    }
-    const isLive = !dateParam;
-    const { start, end } = dateWindow(dateParam);
-    const hourParam = req.query.hour !== undefined ? Number(req.query.hour) : undefined;
-    if (hourParam !== undefined && (!Number.isInteger(hourParam) || hourParam < 0 || hourParam > 23)) {
-      res.status(400).json({ error: "Invalid hour. Expected an integer from 0 to 23." });
-      return;
-    }
-
-    // Live forecasts come from realtime_alerts; historical from climate_observations.
-    const forecastCollection = isLive ? COLLECTION_ALERTS : COLLECTION_HISTORICAL;
-
-    try {
-      const forecastFields = Array.from({ length: 6 }, (_, index) => [
-        `weather_temp_forecast_h${index + 1}`,
-        `weather_cloud_cover_forecast_h${index + 1}`,
-        `weather_precipitation_forecast_h${index + 1}`,
-        `weather_pressure_forecast_h${index + 1}`,
-        `weather_wind_speed_forecast_h${index + 1}`,
-        `aq_pm25_forecast_h${index + 1}`,
-      ]).flat();
-      const candidates = (await db
-        .collection(forecastCollection)
-        .find({
-          station_id: stationId,
-          timestamp: { $gte: start, $lt: end },
-          $or: forecastFields.map((field) => ({ [field]: { $type: 'number' } })),
-        })
-        .toArray()) as Document[];
-
-      if (!candidates.length) {
-        res.status(404).json({ error: "Forecast data is not available for this location and time." });
-        return;
-      }
-
-      // Pick the document closest to the requested hour (or most recent if no hour given)
-      let doc: Document;
-      if (hourParam !== undefined && !isNaN(hourParam)) {
-        const targetMs = start.getTime() + hourParam * 60 * 60 * 1000;
-        const target = new Date(targetMs);
-        doc = candidates.reduce((best, d) => {
-          const dDiff = Math.abs(new Date(d.timestamp).getTime() - target.getTime());
-          const bDiff = Math.abs(new Date(best.timestamp).getTime() - target.getTime());
-          return dDiff < bDiff ? d : best;
-        });
-      } else {
-        doc = candidates.reduce((a, b) =>
-          new Date(a.timestamp) > new Date(b.timestamp) ? a : b
-        );
-      }
-
-      const baseHour = Number(formatVietnamHour(doc.timestamp).slice(0, 2));
-      const baseDate = new Date(doc.timestamp);
-
-      const hours = Array.from({ length: 6 }, (_, i) => {
-        const h = i + 1;
-        const forecastTime = new Date(baseDate.getTime() + h * 60 * 60 * 1000);
-        return {
-          hour: h,
-          timestamp: forecastTime.toISOString(),
-          time: formatVietnamHour(forecastTime),
-          temperature:  doc[`weather_temp_forecast_h${h}`]           ?? null,
-          cloudCover:   doc[`weather_cloud_cover_forecast_h${h}`]    ?? null,
-          precipitation:doc[`weather_precipitation_forecast_h${h}`]  ?? null,
-          pressure:     doc[`weather_pressure_forecast_h${h}`]       ?? null,
-          windSpeed:    doc[`weather_wind_speed_forecast_h${h}`]      ?? null,
-          pm25:         doc[`aq_pm25_forecast_h${h}`]                ?? null,
-        };
-      });
-
-      res.json({
-        baseHour,
-        baseTime: `${String(baseHour).padStart(2, '0')}:00`,
-        baseTimestamp: new Date(doc.timestamp).toISOString(),
-        current: {
-          temperature:        nullableNumber(doc.temp_c),
-          humidity:           nullableNumber(doc.humidity),
-          windSpeed:          nullableNumber(doc.wind_speed),
-          pressure:           nullableNumber(doc.pressure),
-          cloudCover:         nullableNumber(doc.cloud_cover),
-          precipitation:      nullableNumber(doc.precipitation),
-          pm25:               nullableNumber(doc.pm2_5),
-          dewPoint:           doc.dew_point        ?? null,
-          pressureDelta3h:    doc.pressure_delta_3h ?? null,
-          tempMean6h:         doc.temp_mean_6h      ?? null,
-        },
-        hours,
-      });
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: (err as Error).message });
-    }
-  },
-);
+// GET /api/alerts - latest active AQI window per station and source (written by Spark alerts_flow)
+app.get('/api/alerts', async (_req: Request, res: Response) => {
+  try {
+    const since = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const docs = await db.collection(COLLECTION_ALERTS).aggregate([
+      { $match: { window_end: { $gte: since } } },
+      { $sort: { window_end: -1 } },
+      { $group: { _id: { station: '$station_id', source: '$source' }, latest: { $first: '$$ROOT' } } },
+      { $match: { 'latest.status': 'active' } },
+      { $sort: { 'latest.aqi_avg': -1 } },
+    ]).toArray();
+    res.json({
+      alerts: docs.map(({ latest }) => ({
+        station: latest.station_id,
+        source: latest.source,
+        windowStart: latest.timestamp,
+        windowEnd: latest.window_end,
+        aqiAvg: latest.aqi_avg,
+        readings: latest.n,
+      })),
+    });
+  } catch (error) {
+    console.error('alerts query failed', error);
+    res.status(500).json({ error: 'Failed to load alerts' });
+  }
+});
 
 // Derive a weather condition string from cloud_cover percentage
 function cloudCoverToCondition(cloudCover: number | null): string {
@@ -517,190 +440,36 @@ function cloudCoverToCondition(cloudCover: number | null): string {
   return "Overcast";
 }
 
-// GET /api/data-quality/:locationId?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD&date=YYYY-MM-DD&collection=...
-// Returns comprehensive data-quality metrics including pipeline flow, internal gaps, physical plausibility, and backfill suggestions.
-app.get("/api/data-quality/:locationId", async (req: Request, res: Response) => {
-  const locationKey = req.params.locationId as string;
-  const stationId = LOCATION_MAP[locationKey];
-  if (!stationId) {
-    res.status(400).json({ error: "Unknown location" });
-    return;
-  }
-
-  const startDateParam = queryString(req.query.startDate);
-  const endDateParam = queryString(req.query.endDate);
-  const dateParam = queryString(req.query.date);
-  const collectionParam = queryString(req.query.collection);
-
-  let start: Date;
-  let end: Date;
-  let mode: 'live' | 'range' | 'single_day';
-  let startDateStr: string;
-  let endDateStr: string;
-
-  if (startDateParam && endDateParam) {
-    if (!isValidDateParam(startDateParam) || !isValidDateParam(endDateParam)) {
-      res.status(400).json({ error: "startDate and endDate must be real YYYY-MM-DD dates." });
-      return;
-    }
-    if (startDateParam > endDateParam) {
-      res.status(400).json({ error: "startDate must be on or before endDate." });
-      return;
-    }
-    start = dateWindow(startDateParam).start;
-    end = dateWindow(endDateParam).end;
-    const dayCount = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
-    if (dayCount > HISTORY_MAX_DAYS) {
-      res.status(400).json({ error: `Date range cannot exceed ${HISTORY_MAX_DAYS} calendar days.` });
-      return;
-    }
-    mode = 'range';
-    startDateStr = startDateParam;
-    endDateStr = endDateParam;
-  } else if (dateParam) {
-    if (!isValidDateParam(dateParam)) {
-      res.status(400).json({ error: "Invalid date. Expected a real YYYY-MM-DD date." });
-      return;
-    }
-    const window = dateWindow(dateParam);
-    start = window.start;
-    end = window.end;
-    mode = 'single_day';
-    startDateStr = dateParam;
-    endDateStr = dateParam;
-  } else {
-    // Live: last 48 hours to have sufficient context for flow and gap detection
-    end = new Date();
-    start = new Date(end.getTime() - 48 * 60 * 60 * 1000);
-    mode = 'live';
-    const nowUtc7 = new Date(end.getTime() + 7 * 60 * 60 * 1000);
-    const startUtc7 = new Date(start.getTime() + 7 * 60 * 60 * 1000);
-    startDateStr = startUtc7.toISOString().slice(0, 10);
-    endDateStr = nowUtc7.toISOString().slice(0, 10);
-  }
-
-  let targetCollection = COLLECTION_HISTORICAL;
-  if (collectionParam === 'realtime') {
-    targetCollection = COLLECTION_REALTIME;
-  } else if (collectionParam === 'historical') {
-    targetCollection = COLLECTION_HISTORICAL;
-  } else if (mode === 'live') {
-    targetCollection = COLLECTION_REALTIME;
-  }
-
+// GET /api/quality - report precomputed by the Spark quality job, plus live freshness
+app.get('/api/quality', async (_req: Request, res: Response) => {
   try {
-    let docs = (await db
-      .collection(targetCollection)
-      .find({
-        station_id: stationId,
-        timestamp: { $gte: start, $lt: end },
-      })
-      .sort({ timestamp: 1 })
-      .toArray()) as Document[];
-
-    // Fallback: if live mode on realtime collection yielded 0 docs, check historical collection
-    if (mode === 'live' && docs.length === 0 && targetCollection === COLLECTION_REALTIME) {
-      const historicalDocs = (await db
-        .collection(COLLECTION_HISTORICAL)
-        .find({
-          station_id: stationId,
-          timestamp: { $gte: start, $lt: end },
-        })
-        .sort({ timestamp: 1 })
-        .toArray()) as Document[];
-      if (historicalDocs.length > 0) {
-        docs = historicalDocs;
-        targetCollection = COLLECTION_HISTORICAL;
-      }
-    }
-
-    const report = computeDataQualityReport({
-      stationId,
-      locationKey,
-      collection: targetCollection,
-      docs,
-      windowStart: start,
-      windowEnd: end,
-      mode,
-      startDateStr,
-      endDateStr,
-    });
-
-    res.json(report);
-  } catch (err) {
-    console.error("Error computing data quality report:", err);
-    res.status(500).json({ error: (err as Error).message });
+    const projection = { projection: { _id: 0 } };
+    const [summary, cells, fresh] = await Promise.all([
+      db.collection('batch_quality_summary').findOne({}, projection),
+      db.collection('batch_quality_cells').find({}, projection).toArray(),
+      db.collection(COLLECTION_REALTIME).distinct('station_id', { timestamp: { $gte: new Date(Date.now() - 3 * 60 * 60 * 1000) } }),
+    ]);
+    res.json({ summary, cells, freshStations: fresh.length });
+  } catch (error) {
+    console.error('quality query failed', error);
+    res.status(500).json({ error: 'Failed to load the quality report' });
   }
 });
 
-// GET /api/data-quality-summary
-// Returns fleet-wide data freshness and record count status across all 63 configured cities
-app.get("/api/data-quality-summary", async (_req: Request, res: Response) => {
-  try {
-    const now = Date.now();
-    const cutoff = new Date(now - 48 * 60 * 60 * 1000);
-
-    const realtimeAgg = await db.collection(COLLECTION_REALTIME).aggregate([
-      { $match: { timestamp: { $gte: cutoff } } },
-      {
-        $group: {
-          _id: "$station_id",
-          count: { $sum: 1 },
-          latestTimestamp: { $max: "$timestamp" },
-        },
-      },
-    ]).toArray();
-
-    const historicalCountAgg = await db.collection(COLLECTION_HISTORICAL).aggregate([
-      {
-        $group: {
-          _id: "$station_id",
-          totalCount: { $sum: 1 },
-          latestTimestamp: { $max: "$timestamp" },
-          earliestTimestamp: { $min: "$timestamp" },
-        },
-      },
-    ]).toArray();
-
-    const locationSummaries = Object.entries(LOCATION_MAP).map(([key, stationId]) => {
-      const rt = realtimeAgg.find((r) => r._id === stationId);
-      const hist = historicalCountAgg.find((h) => h._id === stationId);
-
-      const latestTs = rt?.latestTimestamp ?? hist?.latestTimestamp ?? null;
-      const freshnessMinutes = latestTs ? Math.round((now - new Date(latestTs).getTime()) / 60000) : null;
-      const status =
-        freshnessMinutes === null
-          ? 'no_data'
-          : freshnessMinutes <= 180
-            ? 'fresh'
-            : freshnessMinutes <= 360
-              ? 'stale'
-              : 'degraded';
-
-      return {
-        locationKey: key,
-        stationId,
-        realtime48hCount: rt?.count ?? 0,
-        historicalTotalCount: hist?.totalCount ?? 0,
-        latestTimestamp: latestTs ? new Date(latestTs).toISOString() : null,
-        freshnessMinutes,
-        status,
-      };
-    });
-
-    res.json({
-      timestamp: new Date().toISOString(),
-      activeLocationsCount: locationSummaries.filter((l) => l.status === 'fresh' || l.status === 'stale').length,
-      totalConfiguredLocations: Object.keys(LOCATION_MAP).length,
-      locations: locationSummaries,
-    });
-  } catch (err) {
-    console.error("Error computing data quality summary:", err);
-    res.status(500).json({ error: (err as Error).message });
+// MongoDB can still be starting (e.g. right after Docker restarts), so retry before giving up.
+async function connectWithRetry(attempts = 10): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await connectDB();
+    } catch (error) {
+      if (attempt === attempts) throw error;
+      console.warn(`MongoDB not ready (attempt ${attempt}/${attempts}), retrying in 3 s`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
   }
-});
+}
 
-connectDB()
+connectWithRetry()
   .then(() =>
     app.listen(PORT, () =>
       console.log(`Server running on http://localhost:${PORT}`),

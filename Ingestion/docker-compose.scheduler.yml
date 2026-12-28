@@ -1,0 +1,19 @@
+services:
+  scheduler:
+    build:
+      context: ..
+      dockerfile: Ingestion/Dockerfile
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      COLLECT_INTERVAL_MINUTES: ${COLLECT_INTERVAL_MINUTES:-15}
+      SCHEDULER_STATE_DIR: /state
+    volumes:
+      - ./config:/app/Ingestion/config:ro
+      - ../checkpoint/scheduler:/state
+    networks: [ingestion]
+
+networks:
+  ingestion:
+    external: true
+    name: ingestion_kafka_network

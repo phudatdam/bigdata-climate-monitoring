@@ -1,9 +1,8 @@
+import { ActiveAlerts } from "./components/ActiveAlerts";
 import { useState } from "react";
 import { WeatherDashboard } from "./components/WeatherDashboard";
-import { ForecastDashboard } from "./components/ForecastDashboard";
 import { LocationSelector } from "./components/LocationSelector";
 import { useWeatherData } from "./hooks/useWeatherData";
-import { useForecastData } from "./hooks/useForecastData";
 import { getVietnamDateAndHour } from "./utils/observationTime";
 import { HistoryBrowser } from "./components/HistoryBrowser";
 import { DataQualityDashboard } from "./components/DataQualityDashboard";
@@ -78,7 +77,7 @@ const INITIAL_VIETNAM_TIME = getVietnamDateAndHour();
 const TODAY = INITIAL_VIETNAM_TIME.date;
 const CURRENT_HOUR = INITIAL_VIETNAM_TIME.hour;
 
-type Tab = 'overview' | 'history' | 'data-quality' | 'forecast';
+type Tab = 'overview' | 'history' | 'data-quality';
 
 export default function App() {
   const [selectedLocation, setSelectedLocation] = useState("hanoi");
@@ -90,8 +89,6 @@ export default function App() {
   const dateParam = selectedDate === TODAY ? undefined : selectedDate;
 
   const { data, loading, error, refetch } = useWeatherData(selectedLocation, dateParam, selectedHour);
-  const { data: forecastData, loading: forecastLoading, error: forecastError, refetch: forecastRefetch } =
-    useForecastData(selectedLocation, dateParam, selectedHour);
   const locationName = locations.find((l) => l.id === selectedLocation)?.name ?? "";
 
   return (
@@ -178,7 +175,7 @@ export default function App() {
 
           {/* Tabs */}
           <div className="flex border-b border-gray-200">
-            {([['overview', 'Overview'], ['history', 'History'], ['data-quality', 'Data Quality'], ['forecast', '6-Hour Forecast']] as [Tab, string][]).map(([id, label]) => (
+            {([['overview', 'Overview'], ['history', 'History'], ['data-quality', 'Data Quality']] as [Tab, string][]).map(([id, label]) => (
               <button
                 key={id}
                 onClick={() => setActiveTab(id)}
@@ -198,12 +195,7 @@ export default function App() {
           )}
 
           {activeTab === 'data-quality' && (
-            <DataQualityDashboard
-              locationId={selectedLocation}
-              locationName={locationName}
-              selectedDate={selectedDate}
-              isLive={isLive}
-            />
+            <DataQualityDashboard />
           )}
 
           {/* ── Overview tab ── */}
@@ -221,12 +213,7 @@ export default function App() {
                 <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center space-y-3">
                   <p className="text-red-700 font-medium">Failed to load weather data</p>
                   <p className="text-red-600 text-sm">{error}</p>
-                  <p className="text-gray-500 text-xs">
-                    Make sure the Express server in{" "}
-                    <code className="bg-red-100 px-1 rounded">server/index.ts</code>{" "}
-                    is running and{" "}
-                    <code className="bg-red-100 px-1 rounded">MONGODB_URI</code> is set.
-                  </p>
+                  <p className="text-gray-500 text-xs">Check that the API (port 3001) and MongoDB are running.</p>
                   <button onClick={refetch} className="mt-2 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm">
                     Retry
                   </button>
@@ -237,42 +224,13 @@ export default function App() {
                   No data available for {locationName} on {selectedDate} at {String(selectedHour).padStart(2, '0')}:00.
                 </div>
               )}
+              <ActiveAlerts />
               {!loading && !error && data && (
                 <WeatherDashboard data={data} locationName={locationName} />
               )}
             </>
           )}
 
-          {/* ── Forecast tab ── */}
-          {activeTab === 'forecast' && (
-            <>
-              {forecastLoading && (
-                <div className="flex items-center justify-center h-64">
-                  <div className="flex flex-col items-center gap-3 text-gray-500">
-                    <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                    <p>Loading forecast data…</p>
-                  </div>
-                </div>
-              )}
-              {!forecastLoading && forecastError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center space-y-3">
-                  <p className="text-red-700 font-medium">Failed to load forecast</p>
-                  <p className="text-red-600 text-sm">{forecastError}</p>
-                  <button onClick={forecastRefetch} className="mt-2 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm">
-                    Retry
-                  </button>
-                </div>
-              )}
-              {!forecastLoading && !forecastError && !forecastData && (
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-10 text-center text-gray-500">
-                  No forecast data is available yet for {locationName}. Forecasting will be enabled after the ML models are connected.
-                </div>
-              )}
-              {!forecastLoading && !forecastError && forecastData && (
-                <ForecastDashboard data={forecastData} locationName={locationName} />
-              )}
-            </>
-          )}
         </div>
       </div>
     </div>

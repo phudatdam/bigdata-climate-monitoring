@@ -1,6 +1,6 @@
 # Big Data Climate Monitoring
 
-This repository contains a climate-data ingestion pipeline, Spark processing code, a MongoDB-backed API, and a React dashboard. The supported local path includes both live Kafka-to-Spark processing and an explicit historical Kafka-export batch replay into MongoDB. ML forecasting and HDFS/Airflow deployment remain follow-on work.
+This repository contains a climate-data ingestion pipeline, Spark processing code, a MongoDB-backed API, and a React dashboard. The supported local path includes both live Kafka-to-Spark processing and an explicit historical Kafka-export batch replay into MongoDB. ML forecasting and Airflow deployment are out of scope.
 
 ## Local MVP architecture
 
@@ -97,7 +97,7 @@ Replace the example filename in both paths with the generated export. After revi
 
 ### 3b. Optional: schedule a historical batch
 
-For this single-machine assignment, Windows Task Scheduler is the supported local scheduler; the separate Airflow Compose stack is not part of the MVP and its Spark-submit scaffold is not configured. The script exports and validates a complete retained Kafka snapshot before running the batch, writes a transcript under `logs\`, and returns a failing exit code if any step fails. It does not need provider API keys:
+For this single-machine assignment, Windows Task Scheduler is the supported local scheduler. The script exports and validates a complete retained Kafka snapshot before running the batch, writes a transcript under `logs\`, and returns a failing exit code if any step fails. It does not need provider API keys:
 
 ```powershell
 .\scripts\run_historical_batch.ps1 -DryRun
@@ -224,7 +224,7 @@ npm --prefix frontend install
 npm --prefix frontend run dev
 ```
 
-Open the local Vite URL printed in the terminal (normally `http://localhost:5173`) and select Hanoi. The overview loads weather and air-quality observations through the Express API and labels weather readings older than three hours as stale. The forecast tab intentionally displays an unavailable message until ML predictions are connected.
+Open the local Vite URL printed in the terminal (normally `http://localhost:5173`) and select Hanoi. The overview loads weather and air-quality observations through the Express API and labels weather readings older than three hours as stale. The air-quality charts show US AQI and PM2.5 separately for each source; AQICN PM2.5 values are AQI sub-indices and are not shown as µg/m³.
 
 With MongoDB and the backend available, run the API integration suite. It starts an isolated test API/database and removes only that test database when finished:
 
@@ -242,7 +242,7 @@ npm --prefix frontend test
 
 - `climate_db.realtime_observations`: recent measurements used by the dashboard; records expire after 48 hours
 - `climate_db.climate_observations`: durable measurements used by date-selected historical views
-- `climate_db.realtime_alerts`: reserved for future forecast output; not populated by this non-ML MVP
+- `climate_db.realtime_alerts`: windowed AQI alerts written by the `alerts` service (see [processing/README.md](processing/README.md#windowed-aqi-alerts)); the forecast endpoint ignores these documents
 
 Each Kafka event becomes a document with canonical lowercase `station_id`, UTC BSON `timestamp`, `source`, and `schema_version` (carried from ingestion `data_version`, currently `v1`). Weather and AQI are separate records. Measurements absent from the source remain null rather than being replaced with zero.
 
@@ -261,7 +261,8 @@ Each Kafka event becomes a document with canonical lowercase `station_id`, UTC B
 | `wind_dir` | Degrees clockwise from north |
 | `precipitation` | mm |
 | `shortwave_radiation` | W/m² |
-| `pm2_5` | Provider concentration value in µg/m³ when supplied |
+| `pm2_5` | Concentration in µg/m³; null for AQICN, which does not supply it |
+| `pm25_aqi` | AQICN's PM2.5 AQI sub-index (not a concentration); null for other sources |
 | `us_aqi` | Provider's AQI scale (scale may differ by source) |
 | `schema_version` | Version of the normalized ingestion contract |
 
@@ -274,9 +275,15 @@ Historical features include an elapsed-time six-hour temperature mean, an elapse
 - [Ingestion/](Ingestion): API collectors, Kafka publishers, normalization, validation, checkpoints, and DLQ
 - [processing/](processing): Spark stream processor and existing batch/feature-engineering code
 - [database/](database): local MongoDB Compose setup and initialization utility
-- [backend/](backend): Express API for weather, air quality, and optional forecast reads
+- [backend/](backend): Express API for weather, air quality, and data-quality reads
 - [frontend/](frontend): React dashboard
 - [scripts/run_pipeline_benchmark.ps1](scripts/run_pipeline_benchmark.ps1): synthetic Kafka/Spark/Parquet/Mongo/API measurement runner
-- [air-quality-ml/](air-quality-ml): separate training, scoring, monitoring, MLflow, and Streamlit code; deferred
 
-The ML package expects a separate `Data/` parquet dataset, which is not included in this checkout. HDFS storage, Airflow scheduling, real forecasts, and production deployment are not required for the local live-dashboard and historical-replay paths. AQI-to-weather advisory matching uses the nearest event timestamp only when it is within 90 minutes; otherwise the dashboard reports no matched AQI reading. Forecast views remain unavailable until forecast fields are actually written.
+## One-command start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_all.ps1   # add -NoHdfs on low RAM
+powershell -ExecutionPolicy Bypass -File .\scripts\stop_all.ps1
+```
+
+The `scheduler` container (`Ingestion/docker-compose.scheduler.yml`) runs the three stream collectors every `COLLECT_INTERVAL_MINUTES` (default 15).

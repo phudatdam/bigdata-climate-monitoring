@@ -20,6 +20,28 @@ services:
     networks:
       - ingestion
 
+  alerts:
+    build:
+      context: ..
+      dockerfile: processing/Dockerfile
+    command: ["python", "-m", "processing.streaming.alerts_flow"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPICS: weather.raw.stream,air_quality.raw.stream
+      KAFKA_STARTING_OFFSETS: earliest
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: climate_db
+      MONGODB_ALERTS_COLLECTION: realtime_alerts
+      ALERT_AQI_THRESHOLD: ${ALERT_AQI_THRESHOLD:-100}
+      SPARK_ALERTS_CHECKPOINT_DIR: /var/lib/climate/checkpoint
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+    volumes:
+      - ../checkpoint/alerts:/var/lib/climate/checkpoint
+      - alerts_ivy_cache:/root/.ivy2
+    networks:
+      - ingestion
+
   historical-batch:
     build:
       context: ..
@@ -41,6 +63,30 @@ services:
       - ingestion
     entrypoint: ["python", "-m", "processing.batch.historical_flow"]
 
+  # docker compose -f processing/docker-compose.yaml run --rm --build streaming-benchmark rate --rate 1000
+  streaming-benchmark:
+    profiles: ["benchmark"]
+    build:
+      context: ..
+      dockerfile: processing/Dockerfile
+      target: benchmark
+    init: true
+    environment:
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
+    entrypoint:
+      - python
+      - -m
+      - processing.benchmarks.run_streaming_benchmark
+      - --bootstrap-servers=kafka:29092
+      - --mongodb-uri=mongodb://mongodb:27017
+      - --report-dir=/workspace/benchmark-reports
+    volumes:
+      - ../logs/benchmarks:/workspace/benchmark-reports
+      - streaming_benchmark_ivy_cache:/root/.ivy2
+    networks:
+      - ingestion
+
 networks:
   ingestion:
     external: true
@@ -48,3 +94,5 @@ networks:
 
 volumes:
   historical_ivy_cache:
+  alerts_ivy_cache:
+  streaming_benchmark_ivy_cache:

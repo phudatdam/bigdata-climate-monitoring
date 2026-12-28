@@ -184,9 +184,8 @@ export function HistoryBrowser({ locationId, locationName }: HistoryBrowserProps
                 <thead>
                   <tr className="border-b border-gray-200 text-xs uppercase text-gray-500">
                     <th className="px-3 py-2">Observed (ICT)</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Source / schema</th>
-                    <th className="px-3 py-2">Event → ingestion (s)</th><th className="px-3 py-2">Ingestion → Kafka (s)</th>
                     <th className="px-3 py-2">Temperature °C</th><th className="px-3 py-2">Humidity %</th><th className="px-3 py-2">Pressure hPa</th>
-                    <th className="px-3 py-2">AQI</th><th className="px-3 py-2">PM2.5</th>
+                    <th className="px-3 py-2">AQI</th><th className="px-3 py-2">PM2.5 µg/m³</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -195,8 +194,6 @@ export function HistoryBrowser({ locationId, locationName }: HistoryBrowserProps
                       <td className="whitespace-nowrap px-3 py-2">{formatTimestamp(record.timestamp)}</td>
                       <td className="px-3 py-2">{record.recordType === 'weather' ? 'Weather' : 'Air quality'}</td>
                       <td className="px-3 py-2">{record.source ?? 'Unknown'} · {record.schemaVersion ?? 'unknown schema'}</td>
-                      <td className="px-3 py-2">{displayValue(record.eventToIngestionSeconds)}</td>
-                      <td className="px-3 py-2">{displayValue(record.ingestionToKafkaSeconds)}</td>
                       <td className="px-3 py-2">{displayValue(record.temperature)}</td>
                       <td className="px-3 py-2">{displayValue(record.humidity)}</td>
                       <td className="px-3 py-2">{displayValue(record.pressure)}</td>

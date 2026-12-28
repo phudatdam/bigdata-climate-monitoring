@@ -10,6 +10,7 @@ services:
   raw-to-hdfs:
     <<: *spark
     command: ["python", "-m", "processing.streaming.raw_to_hdfs"]
+    restart: on-failure  # NameNode con o safe mode luc khoi dong thi thu lai
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_TOPICS: weather.raw.stream,air_quality.raw.stream,weather.raw.batch,air_quality.raw.batch
@@ -21,7 +22,7 @@ services:
     <<: *spark
     entrypoint: ["python", "-m", "processing.batch.raw_to_curated"]
     environment:
-      SPARK_MASTER: ${SPARK_MASTER:-local[4]}
+      SPARK_MASTER: ${SPARK_MASTER:-local[2]}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
       PYSPARK_PYTHON: python
       PYSPARK_DRIVER_PYTHON: python

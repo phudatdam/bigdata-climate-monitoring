@@ -61,8 +61,6 @@ Ingestion/
 `-- requirements.txt
 ```
 
-The root `docker-compose.airflow.yml` and the old Spark-submit DAG are an unsupported scaffold. Use the root [`scripts\run_historical_batch.ps1`](../scripts/run_historical_batch.ps1) with Windows Task Scheduler for local batch orchestration; live collection remains in the collector processes.
-
 ## Kafka topics
 
 - `weather.raw.stream`
@@ -102,6 +100,20 @@ Run one air-quality stream cycle:
 
 ```powershell
 python Ingestion\collectors\aqicn_air_stream_collector.py --run-once --locations Hanoi
+```
+
+Download multi-year Open-Meteo history to `data\open_meteo_history` (no Kafka needed; stays inside the free quota and resumes when rerun), then list anything missing:
+
+```powershell
+python Ingestion\scripts\download_history.py --start-year 2016 --end-year 2025
+python Ingestion\scripts\download_history.py --status
+```
+
+With Kafka running and its topics created, publish that history and export it within Kafka's 7-day retention:
+
+```powershell
+python Ingestion\scripts\load_history_to_kafka.py
+python Ingestion\scripts\export_kafka_to_file.py --topics weather.raw.batch air_quality.raw.batch --from-beginning --max-messages 0 --include-kafka-meta
 ```
 
 Export real Kafka data to a local JSONL file:

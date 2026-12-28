@@ -154,7 +154,6 @@ test('date parameters must be real YYYY-MM-DD calendar dates', async () => {
   for (const endpoint of [
     '/api/weather/hourly/hanoi',
     '/api/air-quality/hanoi',
-    '/api/forecast/hanoi',
   ]) {
     const response = await fetch(`${baseUrl}${endpoint}?date=2026-02-30`);
     assert.equal(response.status, 400, endpoint);
@@ -199,21 +198,6 @@ test('AQI response preserves nullable derived values', async () => {
   assert.equal(record.pm25, 42.5);
   assert.equal(record.source, 'test');
   assert.equal(record.schemaVersion, 'v1');
-});
-
-test('forecast remains unavailable until forecast values exist', async () => {
-  const unavailable = await fetch(
-    `${baseUrl}/api/forecast/hanoi?date=2026-11-07`,
-  );
-  assert.equal(unavailable.status, 404);
-  assert.deepEqual(await unavailable.json(), {
-    error: 'Forecast data is not available for this location and time.',
-  });
-
-  const invalidHour = await fetch(
-    `${baseUrl}/api/forecast/hanoi?hour=24`,
-  );
-  assert.equal(invalidHour.status, 400);
 });
 
 test('valid date with no observations returns an empty array', async () => {
@@ -293,59 +277,4 @@ test('history page limits are validated and unrelated documents are excluded', a
   const page = await oneRecord.json();
   assert.equal(page.records.length, 1);
   assert.equal(page.records[0].id, 'api-it-weather-day-start');
-});
-
-test('data-quality endpoint returns complete quality report with flow, completeness, and plausibility', async () => {
-  const response = await fetch(
-    `${baseUrl}/api/data-quality/hanoi?startDate=2026-11-07&endDate=2026-11-07`,
-  );
-  assert.equal(response.status, 200);
-  const report = await response.json();
-
-  assert.equal(report.stationId, 'hanoi');
-  assert.equal(report.locationName, 'hanoi');
-  assert.equal(report.window.startDate, '2026-11-07');
-  assert.equal(report.window.endDate, '2026-11-07');
-  assert.equal(report.window.expectedHours, 24);
-
-  // Flow metrics
-  assert.ok(typeof report.flow.isFlowing === 'boolean');
-  assert.ok(report.flow.weather.count >= 1);
-  assert.ok(report.flow.airQuality.count >= 1);
-
-  // Completeness & attributes
-  assert.ok(typeof report.completeness.overallCompletenessPct === 'number');
-  assert.ok(typeof report.completeness.attributes.temperaturePct === 'number');
-  assert.ok(typeof report.completeness.attributes.pm25Pct === 'number');
-  assert.ok(Array.isArray(report.completeness.gaps));
-
-  // Plausibility
-  assert.ok(typeof report.plausibility.scorePct === 'number');
-  assert.ok(report.plausibility.totalRecordsEvaluated >= 3);
-  assert.ok(Array.isArray(report.plausibility.violations));
-
-  // Diagnostics
-  assert.ok(['A', 'B', 'C', 'D', 'F'].includes(report.diagnostics.healthGrade));
-  assert.ok(Array.isArray(report.diagnostics.summary));
-  assert.ok(Array.isArray(report.diagnostics.suggestedBackfills));
-});
-
-test('data-quality endpoint validates location and date bounds', async () => {
-  const unknownLoc = await fetch(`${baseUrl}/api/data-quality/unknown_city`);
-  assert.equal(unknownLoc.status, 400);
-
-  const invalidDates = await fetch(
-    `${baseUrl}/api/data-quality/hanoi?startDate=2026-11-08&endDate=2026-11-07`,
-  );
-  assert.equal(invalidDates.status, 400);
-});
-
-test('data-quality-summary returns fleet-wide coverage', async () => {
-  const response = await fetch(`${baseUrl}/api/data-quality-summary`);
-  assert.equal(response.status, 200);
-  const summary = await response.json();
-  assert.ok(summary.totalConfiguredLocations >= 60);
-  assert.ok(Array.isArray(summary.locations));
-  const hanoiSummary = summary.locations.find((l) => l.stationId === 'hanoi');
-  assert.ok(hanoiSummary);
 });

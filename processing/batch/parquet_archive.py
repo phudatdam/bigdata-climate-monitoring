@@ -10,7 +10,7 @@ from pathlib import Path
 from pyspark.sql import DataFrame
 
 
-PARTITION_COLUMNS = ("year", "month", "day", "source")
+PARTITION_COLUMNS = ("year", "month")
 
 
 def write_partitioned_snapshot(
@@ -43,7 +43,8 @@ def write_partitioned_snapshot(
     )
     try:
         (
-            records.write
+            records.repartition(*PARTITION_COLUMNS)  # one file per month, not one per task
+            .write
             .mode("errorifexists")
             .partitionBy(*PARTITION_COLUMNS)
             .parquet(str(temporary_directory / "data"))
