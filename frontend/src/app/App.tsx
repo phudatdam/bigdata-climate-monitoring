@@ -1,3 +1,4 @@
+import { AnalysisDashboard } from "./components/AnalysisDashboard";
 import { ActiveAlerts } from "./components/ActiveAlerts";
 import { useState } from "react";
 import { WeatherDashboard } from "./components/WeatherDashboard";
@@ -77,7 +78,7 @@ const INITIAL_VIETNAM_TIME = getVietnamDateAndHour();
 const TODAY = INITIAL_VIETNAM_TIME.date;
 const CURRENT_HOUR = INITIAL_VIETNAM_TIME.hour;
 
-type Tab = 'overview' | 'history' | 'data-quality';
+type Tab = 'overview' | 'analysis' | 'history' | 'data-quality';
 
 export default function App() {
   const [selectedLocation, setSelectedLocation] = useState("hanoi");
@@ -175,7 +176,7 @@ export default function App() {
 
           {/* Tabs */}
           <div className="flex border-b border-gray-200">
-            {([['overview', 'Overview'], ['history', 'History'], ['data-quality', 'Data Quality']] as [Tab, string][]).map(([id, label]) => (
+            {([['overview', 'Overview'], ['analysis', 'Analysis'], ['history', 'History'], ['data-quality', 'Data Quality']] as [Tab, string][]).map(([id, label]) => (
               <button
                 key={id}
                 onClick={() => setActiveTab(id)}
@@ -189,6 +190,8 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          {activeTab === 'analysis' && <AnalysisDashboard />}
 
           {activeTab === 'history' && (
             <HistoryBrowser locationId={selectedLocation} locationName={locationName} />

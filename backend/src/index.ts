@@ -403,6 +403,31 @@ app.get(
   },
 );
 
+// GET /api/analysis - batch views computed by Spark (processing.batch.views)
+app.get('/api/analysis', async (req: Request, res: Response) => {
+  try {
+    const period = String(req.query.period ?? 'all');
+    const region = String(req.query.region ?? 'all');
+    const source = 'open-meteo';
+    const noId = { projection: { _id: 0 } };
+    const [periods, ranking, monthly, patterns] = await Promise.all([
+      db.collection('batch_ranking').distinct('period', { source }),
+      db.collection('batch_ranking').find({ source, period, rank: { $lte: 10 } }, noId).sort({ rank: 1, city: 1 }).toArray(),
+      db.collection('batch_monthly').aggregate([
+        { $match: { source, year: { $gte: 2018, $lte: 2025 } } },
+        { $group: { _id: '$period', pm25: { $avg: '$pm25_avg' }, temp: { $avg: '$temp_avg' } } },
+        { $sort: { _id: 1 } },
+        { $project: { _id: 0, period: '$_id', pm25: 1, temp: 1 } },
+      ]).toArray(),
+      db.collection('batch_patterns').find({ source, region }, noId).toArray(),
+    ]);
+    res.json({ periods: periods.sort().reverse(), ranking, monthly, patterns });
+  } catch (error) {
+    console.error('analysis query failed', error);
+    res.status(500).json({ error: 'Failed to load the analysis' });
+  }
+});
+
 // GET /api/alerts - latest active AQI window per station and source (written by Spark alerts_flow)
 app.get('/api/alerts', async (_req: Request, res: Response) => {
   try {
